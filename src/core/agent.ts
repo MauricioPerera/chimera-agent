@@ -64,12 +64,22 @@ export class AgentLoop {
 
     let iterations = 0;
     const enabledTools = this.tools.getEnabled();
+    let lastToolCallSignature = '';
+    let repeatCount = 0;
+    const MAX_REPEATS = 2; // If same tool call repeats 2x, force a text response
 
     while (iterations < maxIterations) {
       this.onEvent({ type: 'iteration', current: iterations + 1, max: maxIterations });
 
+      // If we've been looping on the same tool call, stop sending tools
+      // to force the LLM to produce a text response
+      const shouldSendTools = repeatCount < MAX_REPEATS;
+
       // Call LLM
-      const response = await this.llm.chat(messages, enabledTools);
+      const response = await this.llm.chat(
+        messages,
+        shouldSendTools ? enabledTools : undefined
+      );
 
       // No tool calls — we have the final response
       if (!response.toolCalls?.length) {
@@ -81,6 +91,27 @@ export class AgentLoop {
           messages,
           iterations,
         };
+      }
+
+      // Anti-loop detection: check if the LLM is repeating the same tool
+      // Compare by tool name only — args may vary slightly between loops
+      const currentSignature = response.toolCalls
+        .map(tc => tc.function.name)
+        .sort()
+        .join('|');
+
+      if (currentSignature === lastToolCallSignature) {
+        repeatCount++;
+        if (repeatCount >= MAX_REPEATS) {
+          // Force text response on next iteration by not sending tools
+          this.onEvent({
+            type: 'error',
+            error: new Error(`Loop detected: ${response.toolCalls[0].function.name} called ${repeatCount + 1}x. Forcing text response.`),
+          });
+        }
+      } else {
+        repeatCount = 0;
+        lastToolCallSignature = currentSignature;
       }
 
       // Tool calls — execute and continue the loop

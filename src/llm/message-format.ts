@@ -45,18 +45,23 @@ export function extractToolCalls(response: Record<string, unknown>): ToolCall[] 
   }
 
   // Workers AI direct format (no choices wrapper)
+  // Workers AI returns: { name: "tool", arguments: {...} } (flat, no `function` wrapper)
   const directToolCalls = (response as { tool_calls?: RawToolCall[] }).tool_calls;
   if (directToolCalls?.length) {
-    return directToolCalls.map(tc => ({
-      id: tc.id || generateToolCallId(),
-      type: 'function' as const,
-      function: {
-        name: tc.function.name,
-        arguments: typeof tc.function.arguments === 'string'
-          ? tc.function.arguments
-          : JSON.stringify(tc.function.arguments),
-      },
-    }));
+    return directToolCalls.map(tc => {
+      // Workers AI flat format: { name, arguments }
+      const name = tc.function?.name || (tc as unknown as { name: string }).name;
+      const args = tc.function?.arguments || (tc as unknown as { arguments: unknown }).arguments;
+
+      return {
+        id: tc.id || generateToolCallId(),
+        type: 'function' as const,
+        function: {
+          name,
+          arguments: typeof args === 'string' ? args : JSON.stringify(args),
+        },
+      };
+    });
   }
 
   return null;
