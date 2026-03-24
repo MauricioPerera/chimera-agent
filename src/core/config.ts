@@ -73,7 +73,7 @@ export function loadConfig(envPath?: string): ChimeraConfig {
 function getModelForProvider(provider: string): string {
   switch (provider) {
     case 'workers-ai':
-      return process.env.CF_MODEL || '@cf/meta/llama-3.3-70b-instruct-fp8-fast';
+      return process.env.CF_MODEL || '@cf/ibm-granite/granite-4.0-h-micro';
     case 'openrouter':
       return process.env.OPENROUTER_MODEL || 'nousresearch/hermes-4-405b';
     default:
