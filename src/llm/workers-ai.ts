@@ -14,7 +14,7 @@ export class WorkersAIProvider implements LLMProvider {
   constructor(accountId: string, apiToken: string, model?: string) {
     this.accountId = accountId;
     this.apiToken = apiToken;
-    this._model = model || '@cf/meta/llama-3.3-70b-instruct-fp8-fast';
+    this._model = model || '@cf/ibm-granite/granite-4.0-h-micro';
   }
 
   get model(): string {

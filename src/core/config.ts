@@ -75,7 +75,7 @@ function getModelForProvider(provider: string): string {
     case 'workers-ai':
       return process.env.CF_MODEL || '@cf/ibm-granite/granite-4.0-h-micro';
     case 'openrouter':
-      return process.env.OPENROUTER_MODEL || 'nousresearch/hermes-4-405b';
+      return process.env.OPENROUTER_MODEL || 'openrouter/auto';
     default:
       return process.env.CHIMERA_MODEL || 'default';
   }

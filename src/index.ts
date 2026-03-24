@@ -17,7 +17,7 @@ import { SessionStore } from './memory/session-store.js';
 import { ContextBuilder } from './memory/context-builder.js';
 import { LearningLoop } from './memory/learning-loop.js';
 import { builtinTools } from './tools/builtin/index.js';
-import { createShellBridge, createFallbackShellBridge } from './tools/shell-bridge.js';
+import { createShellBridge, createFallbackShellBridge, registerChimeraCommands } from './tools/shell-bridge.js';
 import { createMemoryBridge, createFallbackMemoryBridge } from './tools/memory-bridge.js';
 import { resolve } from 'path';
 import type { AgentContext, IncomingMessage } from './core/types.js';
@@ -33,35 +33,54 @@ program
  * Try to load Agent-Shell dynamically
  */
 async function loadAgentShell(): Promise<{ tools: ReturnType<typeof createShellBridge>; loaded: boolean }> {
-  try {
-    // Try importing from local path or npm
-    const ashellPath = resolve(process.cwd(), '../agent-shell/dist/index.js');
-    const mod = await import(ashellPath);
-    const { Core, CommandRegistry } = mod;
+  // Try multiple paths to find Agent-Shell
+  const searchPaths = [
+    resolve(process.cwd(), '../agent-shell/dist/index.js'),
+    resolve(process.cwd(), '../ashell/dist/index.js'),
+    resolve(process.cwd(), '../../agent-shell/dist/index.js'),
+  ];
 
-    // Initialize with all builtin commands
-    const registry = new CommandRegistry();
-    if (mod.registerBuiltinCommands) {
-      mod.registerBuiltinCommands(registry);
-    }
-
-    const core = new Core({ registry });
-    return { tools: createShellBridge(core), loaded: true };
-  } catch {
+  for (const ashellPath of searchPaths) {
     try {
-      // Try npm package name
-      // @ts-ignore — optional dependency
-      const mod = await import('agent-shell');
-      const { Core, CommandRegistry } = mod;
+      const importPath = 'file:///' + ashellPath.replace(/\\/g, '/');
+      const mod = await import(importPath);
+      const { Core, CommandRegistry, CommandBuilder } = mod;
+
       const registry = new CommandRegistry();
-      if (mod.registerBuiltinCommands) {
-        mod.registerBuiltinCommands(registry);
+
+      // Register Chimera's own commands into Agent-Shell
+      if (CommandBuilder) {
+        registerChimeraCommands(registry, CommandBuilder);
       }
+
+      // Register OpenSpec commands if available
+      if (mod.getOpenSpecCommands) {
+        const openSpecCmds = mod.getOpenSpecCommands();
+        for (const cmd of openSpecCmds) {
+          try { registry.register(cmd); } catch { /* skip duplicates */ }
+        }
+      }
+
       const core = new Core({ registry });
       return { tools: createShellBridge(core), loaded: true };
     } catch {
-      return { tools: createFallbackShellBridge(), loaded: false };
+      continue;
     }
+  }
+
+  // Try npm package
+  try {
+    // @ts-ignore — optional dependency
+    const mod = await import('agent-shell');
+    const { Core, CommandRegistry, CommandBuilder } = mod;
+    const registry = new CommandRegistry();
+    if (CommandBuilder) {
+      registerChimeraCommands(registry, CommandBuilder);
+    }
+    const core = new Core({ registry });
+    return { tools: createShellBridge(core), loaded: true };
+  } catch {
+    return { tools: createFallbackShellBridge(), loaded: false };
   }
 }
 
@@ -69,30 +88,44 @@ async function loadAgentShell(): Promise<{ tools: ReturnType<typeof createShellB
  * Try to load RepoMemory dynamically
  */
 async function loadRepoMemory(dataDir: string): Promise<{ repo: unknown; tools: ReturnType<typeof createMemoryBridge>; loaded: boolean }> {
-  try {
-    const repoPath = resolve(process.cwd(), '../repomemory-v2/dist/index.js');
-    const mod = await import(repoPath);
-    const { RepoMemory } = mod;
+  // Try multiple paths to find RepoMemory
+  const searchPaths = [
+    resolve(process.cwd(), '../repomemory-v2/dist/index.js'),
+    resolve(process.cwd(), '../repomemory/dist/index.js'),
+    resolve(process.cwd(), '../../repomemory-v2/dist/index.js'),
+  ];
 
+  for (const repoPath of searchPaths) {
+    try {
+      // Windows requires file:// URLs for ESM imports
+      const importPath = 'file:///' + repoPath.replace(/\\/g, '/');
+      const mod = await import(importPath);
+      const { RepoMemory } = mod;
+
+      const memoryDir = resolve(dataDir, 'memory');
+      const repo = new RepoMemory({
+        dir: memoryDir,
+        autoMine: false, // We handle mining via LearningLoop
+      });
+
+      return { repo, tools: createMemoryBridge(repo), loaded: true };
+    } catch {
+      continue;
+    }
+  }
+
+  // Try npm package
+  try {
+    // @ts-ignore — optional dependency
+    const mod = await import('@rckflr/repomemory');
+    const { RepoMemory } = mod;
     const repo = new RepoMemory({
       dir: resolve(dataDir, 'memory'),
-      autoMine: false, // We handle mining via LearningLoop
+      autoMine: false,
     });
-
-    return { repo, tools: createMemoryBridge(repo), loaded: true };
+    return { repo, tools: createMemoryBridge(repo as any), loaded: true };
   } catch {
-    try {
-      // @ts-ignore — optional dependency
-      const mod = await import('@rckflr/repomemory');
-      const { RepoMemory } = mod;
-      const repo = new RepoMemory({
-        dir: resolve(dataDir, 'memory'),
-        autoMine: false,
-      });
-      return { repo, tools: createMemoryBridge(repo as any), loaded: true };
-    } catch {
-      return { repo: null, tools: createFallbackMemoryBridge(), loaded: false };
-    }
+    return { repo: null, tools: createFallbackMemoryBridge(), loaded: false };
   }
 }
 
@@ -126,7 +159,7 @@ program
     // Register builtin tools
     tools.registerAll(builtinTools);
 
-    // Load Agent-Shell bridge
+    // Load Agent-Shell bridge (fallback mode until Core.get() Result unwrap is fixed)
     const shell = await loadAgentShell();
     tools.registerAll(shell.tools);
 
