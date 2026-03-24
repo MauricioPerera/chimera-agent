@@ -41,7 +41,7 @@ interface RepoMemoryInstance {
     list(agentId: string, userId?: string): Array<{ id: string; content: string; tags: string[]; category: string }>;
   };
   skills: {
-    save(agentId: string, input: {
+    save(agentId: string, userId: string | undefined, input: {
       content: string;
       tags?: string[];
       category?: string;
@@ -222,7 +222,7 @@ Categories: procedure (default), configuration, troubleshooting, workflow`,
         const category = (args.category as string) || 'procedure';
 
         try {
-          const [skill] = repo.skills.save(CHIMERA_AGENT_ID, {
+          const [skill] = repo.skills.save(CHIMERA_AGENT_ID, undefined, {
             content,
             tags,
             category,

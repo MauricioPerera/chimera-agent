@@ -25,7 +25,7 @@ interface RepoMemoryLike {
     }): [{ id: string }, unknown];
   };
   skills: {
-    save(agentId: string, input: {
+    save(agentId: string, userId: string | undefined, input: {
       content: string;
       tags?: string[];
       category?: string;
@@ -203,7 +203,7 @@ JSON:`;
       if (extracted.skills?.length) {
         for (const skill of extracted.skills.slice(0, 2)) { // Max 2 per conversation
           try {
-            this.repo.skills.save('chimera', {
+            this.repo.skills.save('chimera', undefined, {
               content: skill.content,
               tags: skill.tags || [],
               category: skill.category || 'procedure',

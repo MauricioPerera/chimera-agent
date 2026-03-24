@@ -89,7 +89,7 @@ async function loadRepoMemory(dataDir: string): Promise<{ repo: unknown; tools: 
         dir: resolve(dataDir, 'memory'),
         autoMine: false,
       });
-      return { repo, tools: createMemoryBridge(repo), loaded: true };
+      return { repo, tools: createMemoryBridge(repo as any), loaded: true };
     } catch {
       return { repo: null, tools: createFallbackMemoryBridge(), loaded: false };
     }
